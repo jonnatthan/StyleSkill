@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id                   String         @id @default(cuid())
+  slug                 String         @unique
+  name                 String
+  category             String
+  tagline              String
+  description          String
+  phone                String
+  whatsappNumber       String
+  address              String
+  currency             String         @default("COP")
+  currencySymbol       String         @default("$")
+  accentColor          String         @default("#B83B6E")
+  secondaryColor       String         @default("#D8B27A")
+  themePreset          String         @default("DARK_LUXURY")
+  heroDisplayWord      String?
+  campaignTitle        String?
+  logoUrl              String?
+  heroImageUrl         String?
+  licenseCode          String         @default("SLN-8492")
+  publicToken          String         @default("tk_aura_9482a")
+  requirePublicToken   Boolean        @default(false)
+  slotIntervalMinutes  Int            @default(30)
+  bookingNoticeMinutes Int            @default(60)
+  maxAdvanceDays       Int            @default(30)
+  autoConfirm          Boolean        @default(false)
+  isActive             Boolean        @default(true)
+
+  // Suscripción SaaS
+  subscriptionPlan     String         @default("TRIAL_14")
+  subscriptionStatus   String         @default("TRIAL")
+  isLifetimeFree       Boolean        @default(false)
+  trialStartsAt        DateTime?
+  trialEndsAt          DateTime?
+  paidUntil            DateTime?
+  monthlyPrice         Int            @default(49000)
+  billingCurrency      String         @default("COP")
+
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  admins       AdminUser[]
+  services     Service[]
+  specialists  Specialist[]
+  hours        BusinessHour[]
+  blockedDates BlockedDate[]
+  clients      Client[]
+  appointments Appointment[]
+  payments     SubscriptionPayment[]
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  businessId   String
+  email        String   @unique
+  phone        String?
+  name         String
+  passwordHash String
+  role         String   @default("OWNER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  businessId      String
+  name            String
+  category        String
+  description     String   @default("")
+  durationMinutes Int
+  price           Int
+  isActive        Boolean  @default(true)
+  isFeatured      Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business            Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentServices AppointmentService[]
+
+  @@index([businessId, isActive, sortOrder])
+}
+
+model Specialist {
+  id         String   @id @default(cuid())
+  businessId String
+  name       String
+  specialty  String   @default("")
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([businessId, isActive])
+}
+
+model BusinessHour {
+  id         String  @id @default(cuid())
+  businessId String
+  dayOfWeek  Int
+  isOpen     Boolean @default(true)
+  openTime   String  @default("09:00")
+  closeTime  String  @default("19:00")
+  breakStart String?
+  breakEnd   String?
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, dayOfWeek])
+}
+
+model BlockedDate {
+  id         String   @id @default(cuid())
+  businessId String
+  date       String
+  reason     String?
+  isFullDay  Boolean  @default(true)
+  startTime  String?
+  endTime    String?
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, date])
+}
+
+model Client {
+  id              String   @id @default(cuid())
+  businessId      String
+  name            String
+  phone           String
+  normalizedPhone String
+  email           String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([businessId, normalizedPhone])
+}
+
+model Appointment {
+  id                   String    @id @default(cuid())
+  code                 String    @unique
+  businessId           String
+  clientId             String
+  specialistId         String?
+  date                 String
+  startTime            String
+  endTime              String
+  startMinutes         Int
+  endMinutes           Int
+  totalDurationMinutes Int
+  totalPrice           Int
+  status               String    @default("PENDING")
+  clientNotes          String?
+  adminNotes           String?
+  source               String    @default("ONLINE")
+  reviewedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  business   Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client     Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  specialist Specialist?          @relation(fields: [specialistId], references: [id], onDelete: SetNull)
+  services   AppointmentService[]
+
+  @@index([businessId, date, status])
+  @@index([businessId, status])
+}
+
+model AppointmentService {
+  id              String  @id @default(cuid())
+  appointmentId   String
+  serviceId       String?
+  serviceName     String
+  durationMinutes Int
+  price           Int
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  service     Service?    @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId])
+}
+
+model SubscriptionPayment {
+  id          String    @id @default(cuid())
+  businessId  String
+  amount      Int
+  currency    String    @default("COP")
+  months      Int       @default(1)
+  provider    String
+  status      String    @default("PENDING")
+  reference   String    @unique
+  externalId  String?
+  payerNote   String?
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status])
+}
+
+model SalonRequest {
+  id                String   @id @default(cuid())
+  salonName         String
+  ownerName         String
+  ownerEmail        String
+  ownerPhone        String
+  category          String
+  cityAddress       String   @default("")
+  notes             String   @default("")
+  status            String   @default("PENDING")
+  createdBusinessId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model PlatformSettings {
+  id                  String   @id @default("default")
+  platformName        String   @default("StyleSkill")
+  ownerWhatsapp       String   @default("573001234567")
+  defaultMonthlyPrice Int      @default(49000)
+  defaultCurrency     String   @default("COP")
+  trialDays           Int      @default(14)
+  nequiNumber         String   @default("")
+  daviplataNumber     String   @default("")
+  bankDetails         String   @default("")
+  paymentInstructions String   @default("Paga en línea o realiza transferencia a Nequi/Daviplata y reporta tu comprobante para activar 30 días adicionales.")
+  updatedAt           DateTime @updatedAt
+}
